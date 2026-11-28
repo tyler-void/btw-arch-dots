@@ -1,0 +1,16 @@
+{
+  "// think-arch-think": "ThinkPad X260, 1366x768. Merged over config.json by start.sh.",
+  "control-center-margin-top": 8,
+  "control-center-margin-bottom": 8,
+  "control-center-margin-right": 8,
+  "control-center-margin-left": 8,
+  "control-center-width": 360,
+  "fit-to-screen": false,
+  "widget-config": {
+    "mpris": {
+      "image-size": 64,
+      "image-radius": 10
+    }
+  },
+  "control-center-height": 752
+}
