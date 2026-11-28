@@ -7,8 +7,14 @@
   font-size: 13px;
 }
 
+/* swaync sizes both the panel (a GtkScrolledWindow) and the widget box inside it to
+ * control-center-height (controlCenter.vala:363-366). Padding on the panel leaves the
+ * box taller than the space it gets, so the whole card scrolls. Pad the box instead. */
 .control-center {
   border-radius: 20px;
+  padding: 0;
+}
+.control-center .widgets {
   padding: 8px;
 }
 
