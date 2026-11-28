@@ -14,6 +14,25 @@
     "label#battery": {
       "text": " ",
       "max-lines": 1
+    },
+    "buttons-grid": {
+      "// actions": "Copied from config.json with ONE space after the icon (two is too wide at 360 px). Arrays replace on merge, so keep the commands in step with config.json.",
+      "actions": [
+        {
+          "label": " Screenshot",
+          "command": "setsid -f bash ~/.config/swaync/actions.sh capture-open area photo"
+        },
+        {
+          "label": " Record",
+          "type": "toggle",
+          "command": "setsid -f bash ~/.config/swaync/actions.sh capture-open area video",
+          "update-command": "bash ~/.config/swaync/actions.sh rec-active"
+        },
+        {
+          "label": " Clipboard",
+          "command": "setsid -f bash ~/.config/swaync/actions.sh clip open"
+        }
+      ]
     }
   },
   "control-center-height": 752,

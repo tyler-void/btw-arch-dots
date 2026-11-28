@@ -136,3 +136,11 @@
 .control-center .control-center-list-placeholder label {
   font-size: 12px;
 }
+
+/* Do not disturb: no press squash. The knob widening on press and then sliding read as a
+ * stutter here; it just slides now. */
+.widget-dnd > switch > slider,
+.widget-dnd > switch:active > slider {
+  min-width: 22px;
+  transition: none;
+}
