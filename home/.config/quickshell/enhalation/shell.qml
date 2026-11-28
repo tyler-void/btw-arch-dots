@@ -70,4 +70,6 @@ ShellRoot {
     ClipPanel { capture: cap }                         // docs/clipboard-ui.md (K2: read-only)
 
     BatteryWatch {}
+
+    BatteryCard {}                                     // inside swaync's panel; idle unless the slot exists
 }

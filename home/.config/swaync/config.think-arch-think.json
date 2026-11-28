@@ -10,7 +10,20 @@
     "mpris": {
       "image-size": 64,
       "image-radius": 10
+    },
+    "label#battery": {
+      "text": " ",
+      "max-lines": 1
     }
   },
-  "control-center-height": 752
+  "control-center-height": 752,
+  "widgets": [
+    "label#battery",
+    "title",
+    "dnd",
+    "volume",
+    "buttons-grid",
+    "mpris",
+    "notifications"
+  ]
 }

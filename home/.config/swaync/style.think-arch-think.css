@@ -68,3 +68,16 @@
   padding: 8px 8px;
   font-size: 12px;
 }
+
+/* The slot for the battery card. swaync has no battery widget, so this empty label only
+ * reserves the space and Quickshell's BatteryCard.qml draws the live card over it while
+ * the panel is open. Keep its height in step with BatteryCard.qml (cardH = 46). */
+.widget-label {
+  min-height: 46px;
+  padding: 0;
+  background: transparent;
+}
+.widget-label > label {
+  font-size: 1px;
+  color: transparent;
+}
