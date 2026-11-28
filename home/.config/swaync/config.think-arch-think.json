@@ -19,11 +19,11 @@
   "control-center-height": 752,
   "widgets": [
     "label#battery",
-    "title",
     "dnd",
     "volume",
     "buttons-grid",
     "mpris",
+    "title",
     "notifications"
   ]
 }

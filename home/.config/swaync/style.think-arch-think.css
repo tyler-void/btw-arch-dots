@@ -13,6 +13,9 @@
 .control-center {
   border-radius: 20px;
   padding: 0;
+  /* On 1366x768 the panel nearly always covers windows, not wallpaper, and their text
+     showed through the glass. glass-desktop (#1e1e2e) under the grain tile makes it solid. */
+  background-color: #1e1e2ee6;
 }
 .control-center .widgets {
   padding: 8px;
@@ -80,4 +83,56 @@
 .widget-label > label {
   font-size: 1px;
   color: transparent;
+}
+
+/* ── 2026-11-28 redesign: quick settings on top, notifications as their own section ── */
+:root {
+  --notification-icon-size: 36px;          /* 64 px icons squeezed the text into wraps */
+}
+
+/* Do not disturb and volume match the battery card: one 46 px row each. */
+.widget-dnd, .widget-volume {
+  padding: 6px 14px;
+  min-height: 34px;
+}
+.widget-dnd > label {
+  font-size: 13px;
+}
+
+/* Equal-width buttons: (344 px inner - 3 x 4 px child padding) / 3, minus the button padding. */
+.widget-buttons-grid flowboxchild > button {
+  min-width: 94px;
+  padding: 8px 0;
+}
+
+/* The title now sits right above the list it clears: a quiet section header. */
+.widget-title {
+  margin: 6px 0 2px 0;
+  padding: 0 2px 0 6px;
+}
+.widget-title > label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a6adc8;
+}
+.widget-title > button {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+/* The default `.widget { padding: 8px }` still applied to the list (and the player), so the
+ * cards sat 8 px inside the rows above them. Line every edge up. */
+.widget-notifications {
+  padding: 0;
+}
+.widget-mpris .widget-mpris-player {
+  margin: 0;
+}
+
+/* Empty state: a dimmer bell (its 96 px size is fixed in swaync's .ui; CSS can't shrink it). */
+.control-center .control-center-list-placeholder image {
+  opacity: 0.5;
+}
+.control-center .control-center-list-placeholder label {
+  font-size: 12px;
 }
