@@ -34,9 +34,12 @@ info() { printf '%s==>%s %s\n' "$B" "$N" "$*"; }
 
 # ── manifest ──────────────────────────────────────────────────────────────────
 # Emits "<mode>\t<repopath>" per entry, comments and blanks stripped.
+# An entry with a third column "@<hostname>" exists only on that machine.
 manifest() {
+  local host
+  host=$(cat /etc/hostname 2>/dev/null || true)
   sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$MANIFEST" \
-    | awk 'NF >= 2 { printf "%s\t%s\n", $1, $2 }'
+    | awk -v host="$host" 'NF >= 2 && (NF < 3 || $3 == "@" host) { printf "%s\t%s\n", $1, $2 }'
 }
 
 # Absolute live destination for a repo-relative path.
