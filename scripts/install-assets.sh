@@ -11,6 +11,7 @@
 #   JetBrains Mono Nerd     | in the official repos (ttf-jetbrains-mono-nerd)
 #   Catppuccin-SE icons     | GitHub release, ~30 MB
 #   GoogleDot cursors       | GitHub release, two variants
+#   Catppuccin Kvantum      | GitHub, pinned commit; Easy Effects' Qt style
 #   Cartograph CF, Gelasio  | the PRIVATE fonts repo (tyler/cartograph-fonts on
 #                           | git.tyler-void.dev): Cartograph is commercial, so it
 #                           | cannot live in this public repo. Needs Tailscale up
@@ -96,6 +97,27 @@ fi
 if [[ -x $FONTS_REPO/bin/fonts ]]; then
   "$FONTS_REPO/bin/fonts" install
   [[ -e $HOME/.local/bin/fonts ]] || ln -s "$FONTS_REPO/bin/fonts" "$HOME/.local/bin/fonts"
+fi
+
+# ── 5. Catppuccin Kvantum theme (Easy Effects) ──────────────────────────────
+# Easy Effects 8 is Qt; wayfire.ini starts it with QT_STYLE_OVERRIDE=kvantum and
+# ~/.config/Kvantum/kvantum.kvconfig (tracked) selects this theme. Pinned to the
+# upstream commit it was tested with. The theme lowers window opacity by 10 %;
+# that is turned off so the window is as solid as the GTK apps.
+KV_THEME=catppuccin-mocha-pink
+KV_DIR="$HOME/.config/Kvantum/$KV_THEME"
+KV_REV=71105d224fef95dd023691303477ce3eea487457
+if [[ -f $KV_DIR/$KV_THEME.kvconfig && -f $KV_DIR/$KV_THEME.svg ]]; then
+  ok "$KV_THEME (Kvantum) already installed"
+else
+  step "installing Kvantum theme: $KV_THEME"
+  mkdir -p "$KV_DIR"
+  for f in "$KV_THEME.kvconfig" "$KV_THEME.svg"; do
+    curl -fL --retry 3 --proto '=https' --tlsv1.2 -o "$KV_DIR/$f" \
+      "https://raw.githubusercontent.com/catppuccin/kvantum/$KV_REV/themes/$KV_THEME/$f"
+  done
+  sed -i 's/^reduce_window_opacity=.*/reduce_window_opacity=0/' "$KV_DIR/$KV_THEME.kvconfig"
+  ok "installed $KV_THEME"
 fi
 
 # ── refresh ──────────────────────────────────────────────────────────────────

@@ -52,6 +52,11 @@ nwg-look
 xsettingsd
 catppuccin-gtk-theme-mocha
 
+# audio effects — wayfire.ini [autostart] easyeffects (presets live in the audio-setup repo)
+easyeffects
+lsp-plugins-lv2           # easyeffects: equalizer, compressor, limiter
+kvantum                   # easyeffects runs with QT_STYLE_OVERRIDE=kvantum; theme via install-assets.sh
+
 # fonts
 noto-fonts
 noto-fonts-cjk

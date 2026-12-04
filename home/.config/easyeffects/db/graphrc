@@ -1,3 +1,5 @@
 [Graph]
 colorTheme=userDefined
 seriesColors=245,194,231
+backgroundColor=24,24,37
+plotAreaBackgroundColor=30,30,46
