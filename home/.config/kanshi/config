@@ -1,4 +1,4 @@
-# kanshi — output profiles (code, train, hdmi-only, laptop). Autostarted from wayfire.ini; <super>C / <super>A
+# kanshi — output profiles (code, train, code-dp, train-dp, their -p1 twins for DP-1, hdmi-only, laptop). Autostarted from wayfire.ini; <super>C / <super>A
 # run `kanshictl switch code|train`.
 #
 #   eDP-1     laptop panel                     Intel iGPU
@@ -15,12 +15,19 @@
 
 # Docked, G5 only.  <super>C
 profile code {
-	# 165 Hz (the panel's preferred mode). 100 Hz was tried on 2026-10-31 and felt WORSE:
-	# the compositor's ~11.5 ms total per-frame cost exceeds the budget at both rates, and
-	# when a frame misses, it waits a whole refresh interval -- so 165 Hz lands the late
-	# frame at ~82 Hz effective while 100 Hz lands it at ~50 Hz. Higher refresh degrades
-	# MORE gracefully here. The real lever is the paint cost, not the refresh rate.
-	output DP-3 enable mode preferred position 0,0
+	# 165 Hz (the panel's preferred mode). 100 Hz was tried on 2026-10-31 and felt WORSE --
+	# that observation stands, but the explanation written here then does NOT, and is kept
+	# out deliberately: it claimed the compositor missed its deadline at both rates. The
+	# 2026-12-05 profiling measured 161.5 presentations/s at 165 Hz under WebGL load with
+	# per-frame CPU of 0.55-0.75 ms against a 6.06 ms budget, i.e. frames ARE being
+	# delivered. Whatever made 100 Hz feel worse, it was not "we miss either way".
+	# (That October measurement was on DP-3, before the move to DP-1 and before the G5's
+	# FreeSync was touched, so it may simply no longer describe this machine.)
+	#
+	# Durable reason to stay on DisplayPort regardless: the G5 caps its HDMI input at
+	# 100 Hz in its own EDID (DTD 3440x1440 @ 99.98 Hz, monitor range 50-100 Hz V, max
+	# dotclock 550 MHz). HDMI is a 65 Hz downgrade no configuration can undo.
+	output DP-3 enable mode preferred position 0,0 adaptive_sync off
 	output eDP-1 disable
 	output HDMI-A-1 disable
 }
@@ -32,13 +39,53 @@ profile train {
 	output HDMI-A-1 disable
 }
 
+# Docked with only the G5's DP cable (no HDMI cable): `code` and `train` both need
+# HDMI-A-1 connected, so this combination matched nothing (2026-11-11).
+# <super>C / <super>A fall back to these twins.
+profile code-dp {
+	output DP-3 enable mode preferred position 0,0 adaptive_sync off
+	output eDP-1 disable
+}
+
+profile train-dp {
+	output eDP-1 enable position 0,0
+	output DP-3 disable
+}
+
+# The G5's USB-C/DP cable in the OTHER USB-C port shows up as DP-1 instead of DP-3 (2026-11-20).
+# Same four layouts again; <super>C / <super>A fall through to these.
+profile code-p1 {
+	output DP-1 enable mode preferred position 0,0 adaptive_sync off
+	output eDP-1 disable
+	output HDMI-A-1 disable
+}
+
+profile train-p1 {
+	output eDP-1 enable position 0,0
+	output DP-1 disable
+	output HDMI-A-1 disable
+}
+
+profile code-p1-dp {
+	output DP-1 enable mode preferred position 0,0 adaptive_sync off
+	output eDP-1 disable
+}
+
+profile train-p1-dp {
+	output eDP-1 enable position 0,0
+	output DP-1 disable
+}
+
 # Docked, but the G5 answers only on HDMI (DP cable out, or the G5 on its HDMI input).
 # No other profile matches eDP-1 + HDMI-A-1, so before this one kanshi changed nothing
 # and the panel stayed off from `code`: no picture at all (2026-10-31). HDMI-A-1 stays
 # off as everywhere else.
 profile hdmi-only {
 	output eDP-1 enable position 0,0
-	output HDMI-A-1 disable
+	# 2026-11-20: DP undetected, so the G5 runs on HDMI at 100 Hz, its HDMI maximum. Once it went
+	# black at 100 Hz and needed a power-cycle of the G5. If it does again: 59.973Hz. Keeps the 3060
+	# awake, and every frame is copied Intel -> NVIDIA. Set back to `disable` once DP works.
+	output HDMI-A-1 enable mode 3440x1440@99.982Hz position 2560,0
 }
 
 # Undocked.
