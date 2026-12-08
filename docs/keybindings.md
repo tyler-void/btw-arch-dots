@@ -16,6 +16,7 @@ Launching things and running scripts — the `[command]` section.
 | Keys | Action | Runs |
 |---|---|---|
 | Alt + Enter | window switcher | `sh ~/.config/rofi/bin/window-switcher` |
+| Super + S | claude sessions | `python3 ~/.config/rofi/bin/claude-sessions` |
 | Super + T | terminal | `kitty` |
 | Super + E | explorer | `nautilus` |
 | Super + Enter | launcher | `sh ~/.config/rofi/bin/launcher` |
@@ -24,8 +25,8 @@ Launching things and running scripts — the `[command]` section.
 | Super + Shift + S | screenshot interactive | `bash ~/.config/swaync/actions.sh snip` |
 | Super + PrtSc | recording | `bash ~/.config/swaync/actions.sh capture-open area video` |
 | Shift + Super + PrtSc | recording interactive | `bash ~/.config/swaync/actions.sh rec-area` |
-| Vol + | volume up | `bash ~/.config/swaync/actions.sh vol-up` *(repeats)* |
-| Vol − | volume down | `bash ~/.config/swaync/actions.sh vol-down` *(repeats)* |
+| Vol + | volume up | `bash ~/.config/swaync/actions.sh vol-up` |
+| Vol − | volume down | `bash ~/.config/swaync/actions.sh vol-down` |
 | Mute | mute | `bash ~/.config/swaync/actions.sh vol-mute` |
 | Mic mute | mic mute | `bash ~/.config/swaync/actions.sh mic-mute` |
 | Bright + | light up | `brightnessctl set +1%` *(repeats)* |
@@ -34,8 +35,8 @@ Launching things and running scripts — the `[command]` section.
 | Super + V | clipboard | `bash ~/.config/swaync/actions.sh clip` |
 | Super + Shift + V | clipboard del | `bash ~/.config/swaync/actions.sh clip-del` |
 | Super + D | calendar | `bash ~/.config/swaync/actions.sh cal` |
-| Super + C | mode code | `kanshictl switch code` |
-| Super + A | mode train | `kanshictl switch train` |
+| Super + C | mode code | `kanshictl switch code \|\| kanshictl switch code-dp \|\| kanshi…` |
+| Super + A | mode train | `kanshictl switch train \|\| kanshictl switch train-dp \|\| kans…` |
 
 ## Window and workspace management
 
@@ -108,4 +109,4 @@ Bindings owned by individual plugins.
 
 ---
 
-83 bindings across 14 sections.
+84 bindings across 14 sections.

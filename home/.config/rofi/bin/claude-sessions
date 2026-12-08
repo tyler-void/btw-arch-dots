@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Running Claude Code sessions: pick one to focus its kitty window, save the set, restore it.
+
+  claude-sessions            rofi picker (<super> S). Enter focuses, Alt+S saves, Alt+R restores.
+  claude-sessions list       the running sessions, one per line
+  claude-sessions save       remember each session's folder, output, workspace and grid slot
+  claude-sessions restore    open a kitty + `claude` per saved folder and put it back in place
+
+Sessions come from Claude Code's own registry, ~/.claude/sessions/<pid>.json. An entry counts only
+while its pid is alive with the same start time (procStart is field 22 of /proc/<pid>/stat), so a
+stale file whose pid was reused is ignored. The window is the Wayfire view whose pid is an ancestor
+of the claude process: here that is the kitty running the shell that runs claude.
+
+Restore starts a plain `claude` and does not resume. Pick the session yourself with /resume.
+It skips a folder that already has as many running sessions as were saved there.
+"""
+import glob
+import html
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+
+from wayfire import WayfireSocket
+
+SESSIONS = os.path.expanduser("~/.claude/sessions")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "enhalation")
+SAVED = os.path.join(STATE, "claude-sessions.json")
+THEME = os.path.expanduser("~/.config/rofi/config/window-switcher.rasi")
+HOME = os.path.expanduser("~")
+
+# tiled-edges bits (wlr_edges): top 1, bottom 2, left 4, right 8 -> the grid plugin's IPC slot.
+SLOT_BY_EDGES = {15: "c", 7: "l", 11: "r", 13: "t", 14: "b", 5: "tl", 9: "tr", 6: "bl", 10: "br"}
+
+
+def notify(title, body=""):
+    subprocess.run(["notify-send", "-a", "swaync", title, body], check=False)
+
+
+def proc_start(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            # comm (field 2) may contain spaces: count from after its closing paren.
+            return f.read().rsplit(")", 1)[1].split()[19]
+    except OSError:
+        return None
+
+
+def parent(pid):
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return int(f.read().rsplit(")", 1)[1].split()[1])
+    except (OSError, ValueError):
+        return 0
+
+
+def sessions():
+    out = []
+    for path in glob.glob(os.path.join(SESSIONS, "*.json")):
+        try:
+            with open(path) as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if d.get("kind") != "interactive" or proc_start(d.get("pid")) != str(d.get("procStart")):
+            continue
+        out.append(d)
+    return out
+
+
+def outputs(sock):
+    return {o["id"]: o for o in sock.list_outputs()}
+
+
+def placement(view, outs):
+    """Where a view is: its output, its workspace, and its geometry relative to that workspace."""
+    out = outs[view["output-id"]]
+    ow, oh = out["geometry"]["width"], out["geometry"]["height"]
+    cur = out["workspace"]
+    g = view["geometry"]
+    dx = math.floor((g["x"] + g["width"] / 2) / ow)
+    dy = math.floor((g["y"] + g["height"] / 2) / oh)
+    return {
+        "output": out["name"],
+        "workspace": [cur["x"] + dx, cur["y"] + dy],
+        "geometry": [int(g["x"] - dx * ow), int(g["y"] - dy * oh), int(g["width"]), int(g["height"])],
+        "slot": SLOT_BY_EDGES.get(view.get("tiled-edges", 0), ""),
+        "fullscreen": bool(view.get("fullscreen")),
+    }
+
+
+def attach_views(sock, live):
+    """Pair each session with the view of its nearest ancestor that owns one."""
+    views = {v["pid"]: v for v in sock.list_views() if v.get("role") == "toplevel" and v.get("mapped")}
+    for s in live:
+        pid = s["pid"]
+        while pid > 1 and pid not in views:
+            pid = parent(pid)
+        s["view"] = views.get(pid)
+    return live
+
+
+def short(path):
+    return "~" + path[len(HOME):] if path == HOME or path.startswith(HOME + "/") else path
+
+
+def load_saved():
+    try:
+        with open(SAVED) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+# ── commands ─────────────────────────────────────────────────────────────────────────────────
+
+def cmd_list(sock):
+    outs = outputs(sock)
+    for s in sorted(attach_views(sock, sessions()), key=lambda s: s["cwd"]):
+        where = "no window"
+        if s["view"]:
+            p = placement(s["view"], outs)
+            where = f'{p["output"]} ws {p["workspace"][0] + 1},{p["workspace"][1] + 1} {p["slot"] or "floating"}'
+        print(f'{s["pid"]:>8}  {s.get("status", "?"):<6} {s.get("name", ""):<24} {short(s["cwd"]):<44} {where}')
+
+
+def cmd_save(sock):
+    outs = outputs(sock)
+    entries = []
+    for s in attach_views(sock, sessions()):
+        e = {"cwd": s["cwd"], "name": s.get("name", ""), "sessionId": s.get("sessionId", "")}
+        if s["view"]:
+            e.update(placement(s["view"], outs))
+        entries.append(e)
+    entries.sort(key=lambda e: (e.get("workspace", [99, 99])[1], e.get("workspace", [99, 99])[0],
+                                e.get("geometry", [0])[0], e["cwd"]))
+    os.makedirs(STATE, exist_ok=True)
+    if os.path.exists(SAVED):                      # one level of undo for an accidental save
+        os.replace(SAVED, SAVED.replace(".json", ".prev.json"))
+    tmp = SAVED + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"saved": time.strftime("%Y-%m-%d %H:%M"), "sessions": entries}, f, indent=1)
+    os.replace(tmp, SAVED)
+    notify(f"Saved {len(entries)} Claude session{'s' * (len(entries) != 1)}",
+           "\n".join(short(e["cwd"]) for e in entries))
+
+
+def wait_for_view(sock, pid, timeout=10.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        for v in sock.list_views():
+            if v["pid"] == pid and v.get("mapped"):
+                return v
+        time.sleep(0.1)
+    return None
+
+
+def place(sock, view_id, e, outs):
+    out_id = next((i for i, o in outs.items() if o["name"] == e.get("output")), None)
+    if "geometry" in e:
+        sock.configure_view(view_id, *e["geometry"], output_id=out_id)
+    if e.get("slot"):
+        sock.send_json({"method": f'grid/slot_{e["slot"]}', "data": {"view_id": view_id}})
+    if e.get("fullscreen"):
+        sock.set_view_fullscreen(view_id, True)
+    if "workspace" in e:
+        x, y = e["workspace"]
+        sock.send_json({"method": "vswitch/send-view", "data": {"x": x, "y": y, "view-id": view_id}})
+
+
+def cmd_restore(sock):
+    saved = load_saved()
+    if not saved or not saved.get("sessions"):
+        notify("No saved Claude sessions", "Save them first: Alt+S in the picker (Super+S)")
+        return
+    running = {}
+    for s in sessions():
+        running[s["cwd"]] = running.get(s["cwd"], 0) + 1
+    opened, skipped, missing, unplaced = [], [], [], []
+    outs = outputs(sock)
+    for e in saved["sessions"]:
+        if running.get(e["cwd"], 0) > 0:
+            running[e["cwd"]] -= 1
+            skipped.append(e)
+            continue
+        if not os.path.isdir(e["cwd"]):
+            missing.append(e)
+            continue
+        p = subprocess.Popen(["kitty", "--directory", e["cwd"], "zsh", "-ic", "claude; exec zsh"],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        v = wait_for_view(sock, p.pid)
+        if v:
+            # wayfire.ini's maximize_kitty rule can land after the view maps and undo a placement
+            # made too early: let it settle, then check, and place once more if it moved.
+            time.sleep(0.5)
+            want = {k: e.get(k) for k in ("workspace", "slot")}
+            for _ in range(2):
+                place(sock, v["id"], e, outs)
+                time.sleep(0.4)
+                got = placement(sock.get_view(v["id"]), outputs(sock))
+                if all(got[k] == want[k] for k in want if want[k] is not None):
+                    break
+            else:
+                unplaced.append(e)
+        else:
+            unplaced.append(e)
+        opened.append(e)
+    lines = [f"Opened {len(opened)}, already running {len(skipped)}"]
+    lines += [f"Folder gone: {short(e['cwd'])}" for e in missing]
+    lines += [f"Opened but not placed: {short(e['cwd'])}" for e in unplaced]
+    notify("Restored Claude sessions", "\n".join(lines))
+
+
+def focus(sock, view):
+    outs = outputs(sock)
+    p = placement(view, outs)
+    cur = outs[view["output-id"]]["workspace"]
+    if p["workspace"] != [cur["x"], cur["y"]]:
+        sock.set_workspace(p["workspace"][0], p["workspace"][1], output_id=view["output-id"])
+    if view.get("minimized"):
+        sock.set_view_minimized(view["id"], False)
+    sock.set_focus(view["id"])
+
+
+def cmd_pick(sock):
+    live = sorted(attach_views(sock, sessions()), key=lambda s: s["cwd"])
+    outs = outputs(sock)
+    focused = (sock.get_focused_view() or {}).get("id")
+    rows, active = [], []
+    for i, s in enumerate(live):
+        v = s["view"]
+        where = "no window"
+        if v:
+            p = placement(v, outs)
+            where = f'ws {p["workspace"][0] + 1},{p["workspace"][1] + 1}'
+            if v["id"] == focused:
+                active.append(str(i))
+        name = html.escape(s.get("name") or os.path.basename(s["cwd"]))
+        rest = html.escape(f'{short(s["cwd"])}  ·  {s.get("status", "?")}  ·  {where}')
+        rows.append(f'{name}  <span alpha="55%">{rest}</span>\0icon\x1fkitty')
+    saved = load_saved()
+    n_saved = len(saved["sessions"]) if saved and saved.get("sessions") else 0
+    hint = "Enter focus · Alt+S save these · Alt+R restore"
+    if n_saved:
+        hint += f' {n_saved} saved {saved.get("saved", "")}'
+    # rofi -dmenu -no-custom exits at once, without drawing, when it is given no rows. With nothing
+    # running there must still be a row, or Super+S looks dead and Alt+R is out of reach.
+    restore_row = None
+    if not live:
+        hint = "No Claude sessions running. " + hint
+        if n_saved:
+            restore_row = len(rows)
+            folders = ", ".join(os.path.basename(e["cwd"]) for e in saved["sessions"])
+            rows.append(f'Restore {n_saved} saved session{"s" * (n_saved != 1)}  '
+                        f'<span alpha="55%">{html.escape(folders)}</span>\0icon\x1fdocument-open-recent')
+        else:
+            rows.append('Nothing running and nothing saved\0icon\x1fdialog-information')
+    cmd = ["rofi", "-dmenu", "-i", "-markup-rows", "-no-custom", "-format", "i",
+           "-p", "claude", "-mesg", hint, "-theme", THEME,
+           "-kb-custom-1", "Alt+s", "-kb-custom-2", "Alt+r"]
+    if active:
+        cmd += ["-a", ",".join(active)]
+    r = subprocess.run(cmd, input="\n".join(rows), capture_output=True, text=True)
+    if r.returncode == 10:
+        cmd_save(sock)
+    elif r.returncode == 11:
+        cmd_restore(sock)
+    elif r.returncode == 0 and r.stdout.strip().isdigit():
+        i = int(r.stdout.strip())
+        if i == restore_row:
+            cmd_restore(sock)
+            return
+        if i >= len(live):                         # the "nothing running" row
+            return
+        s = live[i]
+        if s["view"]:
+            focus(sock, s["view"])
+        else:
+            notify("No window for this session", f'{s.get("name", "")} in {short(s["cwd"])}')
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "pick"
+    fn = {"pick": cmd_pick, "list": cmd_list, "save": cmd_save, "restore": cmd_restore}.get(cmd)
+    if not fn:
+        sys.exit(__doc__)
+    fn(WayfireSocket())
+
+
+if __name__ == "__main__":
+    main()
