@@ -151,7 +151,7 @@ instead, so there are never two UIs. This is the same rule as `capture-open`.
 ### swaync is a locally patched build
 
 [`pkgbuilds/swaync/`](pkgbuilds/swaync/) is Arch's 0.12.6 PKGBUILD plus two crash fixes, at
-pkgrel `1.1`. Build and install it with `makepkg -sri` after `bootstrap.sh packages`:
+pkgrel `2.1` (one above Arch's `-2`). Build and install it with `makepkg -sri` after `bootstrap.sh packages`:
 - `0001`: upstream PR #767. A `CloseNotification` that arrives before the reveal idle runs
   segfaults in `gtk_revealer_set_reveal_child`.
 - `0002`: a local fix. `PulseDaemon` removed `volume_operations` nodes inside a Gee `foreach`,
@@ -159,8 +159,10 @@ pkgrel `1.1`. Build and install it with `makepkg -sri` after `bootstrap.sh packa
   has been used.
 
 Any newer Arch swaync package, even a pkgrel bump, replaces this build and brings both crashes
-back. `pacman -Q swaync` must end in `-1.1`. Drop the directory once an upstream release has
-both fixes.
+back: Arch's `0.12.6-2` did exactly that on 2026-11-11. Since 2026-11-13, `/etc/pacman.conf` has
+`IgnorePkg = swaync`, so `-Syu` holds it back. `pacman -Q swaync` must end in `-2.1`. When Arch
+ships a newer swaync, rebase the PKGBUILD on it and set pkgrel to theirs plus `.1`. Drop the
+directory, and the `IgnorePkg` line, once an upstream release has both fixes.
 
 ### The clipboard panel (Quickshell)
 

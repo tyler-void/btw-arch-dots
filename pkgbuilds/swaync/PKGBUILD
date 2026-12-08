@@ -10,7 +10,7 @@
 pkgname=swaync
 _pkgname=SwayNotificationCenter
 pkgver=0.12.6
-pkgrel=1.1
+pkgrel=2.1
 pkgdesc="A simple GTK based notification daemon for Sway"
 url="https://github.com/ErikReider/SwayNotificationCenter"
 arch=('x86_64')
