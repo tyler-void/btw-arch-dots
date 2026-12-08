@@ -90,3 +90,8 @@ eval "$(zoxide init zsh)"
 # chrome-headless-shell download hangs. The patched browse engine honors
 # this var (headless + headed). See browse/src/browser-manager.ts.
 export GSTACK_CHROMIUM_PATH=/usr/bin/chromium
+
+# Bilibili download: 1080p H.264 + best audio (chunked requests avoid CDN 403)
+alias bili='yt-dlp --http-chunk-size 10M -f "bv*[vcodec^=avc1]+ba" --merge-output-format mp4'
+
+[ -f "/home/thai/.local/share/vastai/env.sh" ] && . "/home/thai/.local/share/vastai/env.sh"  # vastai shell setup
