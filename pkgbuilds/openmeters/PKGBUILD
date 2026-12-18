@@ -1,0 +1,61 @@
+# Maintainer: Tyler <code@tyler-void.dev>
+# Based on the AUR openmeters PKGBUILD (Zorbatron). Builds the fork at tyler-void/openmeters:
+# upstream OpenMeters by Maika Namuo (httpsworldview/openmeters, GPL-3.0-or-later) plus an
+# Easy Effects-style Smooth spectrum, a pink line from the theme, a stacked layout and the
+# Halo backdrop.
+#
+# Named openmeters-fork so an AUR openmeters release can never "upgrade" over it (the swaync
+# lesson); it provides and conflicts with openmeters, so it replaces the AUR package.
+
+pkgname=openmeters-fork
+_name=openmeters
+# Upstream v1.20.0 is e8ae3f4; the version counts fork commits after it.
+_upstream_tag=1.20.0
+_upstream_commit=e8ae3f4
+pkgver=1.20.0.r11.g84b98be
+pkgrel=1
+pkgdesc="OpenMeters audio meters, fork with an Easy Effects-style spectrum and a stacked, Halo-lit window"
+arch=("x86_64")
+url="https://github.com/tyler-void/openmeters"
+license=("GPL-3.0-or-later")
+depends=("pipewire" "wayland" "libxkbcommon" "vulkan-icd-loader")
+makedepends=("git" "cargo" "pkgconf" "clang")
+provides=("openmeters=${_upstream_tag}")
+conflicts=("openmeters")
+source=("${_name}::git+${url}.git#branch=main")
+sha256sums=('SKIP')
+# LTO fails at link time for this package (same as the AUR build).
+options=('!lto')
+
+pkgver() {
+    cd "${srcdir}/${_name}"
+    printf "%s.r%s.g%s" "${_upstream_tag}" \
+        "$(git rev-list --count "${_upstream_commit}..HEAD")" \
+        "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    cd "${srcdir}/${_name}"
+    cargo fetch --locked
+}
+
+build() {
+    cd "${srcdir}/${_name}"
+    cargo build --frozen --release
+}
+
+check() {
+    cd "${srcdir}/${_name}"
+    cargo test --frozen
+}
+
+package() {
+    cd "${srcdir}/${_name}"
+    install -vDm755 target/release/openmeters -t "${pkgdir}/usr/bin/"
+    install -vDm644 LICENSE                   -t "${pkgdir}/usr/share/licenses/${pkgname}/"
+    install -vDm644 README.md                 -t "${pkgdir}/usr/share/doc/${pkgname}/"
+
+    cd "misc/"
+    install -vDm644 openmeters.desktop        -t "${pkgdir}/usr/share/applications/"
+    install -vDm644 openmeters.svg            -t "${pkgdir}/usr/share/icons/hicolor/scalable/apps/"
+}

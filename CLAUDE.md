@@ -164,6 +164,19 @@ back: Arch's `0.12.6-2` did exactly that on 2026-11-11. Since 2026-11-13, `/etc/
 ships a newer swaync, rebase the PKGBUILD on it and set pkgrel to theirs plus `.1`. Drop the
 directory, and the `IgnorePkg` line, once an upstream release has both fixes.
 
+### OpenMeters is a local fork build
+
+[`pkgbuilds/openmeters/`](pkgbuilds/openmeters/) builds `openmeters-fork` from `tyler-void/openmeters`
+(branch `main`): upstream OpenMeters plus an Easy Effects-style Smooth spectrum, a theme-set line
+colour, a stacked layout and the Halo backdrop. It provides and conflicts with `openmeters`, and its
+own name keeps an AUR `openmeters` release from replacing it, so it needs no `IgnorePkg`. Rebuild with
+`makepkg -fsi` after pushing the fork; `pkgver()` counts commits since upstream v1.20.0 (`e8ae3f4`).
+Settings are `~/.config/openmeters/` (not tracked: the app rewrites them).
+
+`[autostart]` starts it with `~/.config/ipc-scripts/openmeters-follow.py`, which moves the meter window
+(app-id `openmeters-ui`) to the workspace of the newest uncorked playback stream's window, and never
+while the meter has focus or is minimized.
+
 ### The clipboard panel (Quickshell)
 
 `~/.config/quickshell/enhalation/ClipPanel.qml` is the panel. `bin/clipctl` beside it is the only
