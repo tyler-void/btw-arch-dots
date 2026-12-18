@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Keep the OpenMeters window on the workspace of the app that is playing audio.
+"""Keep the kinda-mid window on the workspace of the app that is playing audio.
 
 Every second: find the newest uncorked PipeWire playback stream (pactl), the window that
 belongs to its process (Wayfire IPC, matched by pid, the tab title breaking ties), and
@@ -18,9 +18,9 @@ import time
 
 from wayfire import WayfireSocket
 
-METER_APP_ID = "openmeters-ui"
+METER_APP_ID = "kinda-mid"
 # Streams that are not "the music": the meter itself, the effects host, test tools.
-IGNORED_APPS = {"openmeters", "easyeffects", "pw-play", "pw-cat", "speech-dispatcher"}
+IGNORED_APPS = {"kinda-mid", "openmeters", "easyeffects", "pw-play", "pw-cat", "speech-dispatcher"}
 INTERVAL_S = 1.0
 
 
@@ -104,11 +104,11 @@ def main():
                 follow_once(sock)
                 time.sleep(INTERVAL_S)
         except (OSError, ConnectionError, json.JSONDecodeError, KeyError) as error:
-            print(f"openmeters-follow: {error}; reconnecting", file=sys.stderr)
+            print(f"kinda-mid-follow: {error}; reconnecting", file=sys.stderr)
             time.sleep(3)
 
 
 if __name__ == "__main__":
     if os.environ.get("WAYLAND_DISPLAY") is None and os.environ.get("WAYFIRE_SOCKET") is None:
-        sys.exit("openmeters-follow: run inside the Wayfire session")
+        sys.exit("kinda-mid-follow: run inside the Wayfire session")
     main()

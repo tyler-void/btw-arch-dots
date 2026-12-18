@@ -22,8 +22,9 @@ pkgbuilds/*/src/
 pkgbuilds/*/pkg/
 pkgbuilds/*/*.tar.gz
 pkgbuilds/*/*.pkg.tar.zst
-# git sources makepkg clones next to the PKGBUILD (pkgbuilds/openmeters/openmeters)
-pkgbuilds/openmeters/openmeters/
+# git sources makepkg clones next to the PKGBUILD (pkgbuilds/kinda-mid/kinda-mid)
+pkgbuilds/kinda-mid/kinda-mid/
+pkgbuilds/openmeters/
 
 # dots: files replaced by `dots link` are parked here, never committed
 .backups/
