@@ -51,7 +51,7 @@ notificationwindow, blankwindow, .blank-window, .floating-notifications,
   background-size: auto, 220px 220px;
   border: none;
   border-radius: 26px;
-  padding: 12px;
+  padding: 0;
   color: {{ink}};
   box-shadow: {{glass-float}}, inset 0 1px 0 {{glass-edge}}, inset 0 0 0 1px {{rim}};
 }
@@ -65,6 +65,14 @@ notificationwindow, blankwindow, .blank-window, .floating-notifications,
 }
 .blank-window.open .control-center {
   animation: enh-panel-in {{dur-enter}} {{ease-out-expo}} both;
+}
+
+/* The 12px inset lives on the widget column, not on .control-center: in 0.12 .control-center IS
+   the ScrolledWindow (data/ui/control_center.blp) that wraps every widget, at a fixed
+   control-center-height. Padding on it made the column ~2x12px taller than its viewport, so the
+   whole panel scrolled. Only the notifications list (its own inner ScrolledWindow) should. */
+.control-center .widgets {
+  padding: 12px;
 }
 
 .control-center .widget {
