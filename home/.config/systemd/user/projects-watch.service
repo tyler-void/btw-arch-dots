@@ -1,0 +1,14 @@
+# Lists new and removed project folders in the Inbox of ~/Documents/System/projects.md.
+# Started by projects-watch.path, and once at login to catch up. Never commits.
+# Logs: journalctl --user -u projects-watch
+[Unit]
+Description=Catalogue new project folders in the Inbox of projects.md
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/projects-watch
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""projects-watch: keep the Inbox of ~/Documents/System/projects.md in step with ~/Documents/Projects.
+
+projects-watch.path starts it whenever a folder appears in or leaves ~/Documents/Projects, and
+projects-watch.service also runs it once at login to catch up. A run:
+
+  1. waits until each new folder stops changing (a `git clone` creates the folder first and fills
+     it afterwards);
+  2. adds a row with the facts a script can get reliably (README line, stack guess, remote and
+     GitHub visibility, commits, size) to the "Inbox: not yet catalogued" section;
+  3. adds a "gone" row for a catalogued folder that left the disk;
+  4. drops Inbox rows that are settled: new rows filed above or whose folder left, gone rows whose
+     folder came back or whose row above was deleted.
+
+It never commits. Filing a row (section, a "What" in my words) takes judgment, so the next Claude
+session does that, and commits with the logbook's usual rules.
+
+  projects-watch            update the Inbox
+  projects-watch --dry-run  print the diff it would write; change nothing, not even the state
+
+Environment, for tests: PROJECTS_DIR, PROJECTS_CATALOGUE, PROJECTS_STATE (dir), PROJECTS_SETTLE (s),
+PROJECTS_MAX_WAIT (s), PROJECTS_NO_NOTIFY=1, PROJECTS_NO_NETWORK=1.
+"""
+import datetime
+import difflib
+import fcntl
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from collections import Counter
+from pathlib import Path
+
+HOME = Path.home()
+PROJECTS = Path(os.environ.get("PROJECTS_DIR", HOME / "Documents/Projects"))
+CATALOGUE = Path(os.environ.get("PROJECTS_CATALOGUE", HOME / "Documents/System/projects.md"))
+STATE_DIR = Path(os.environ.get("PROJECTS_STATE")
+                 or Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "projects-watch")
+SETTLE = float(os.environ.get("PROJECTS_SETTLE", "10"))
+MAX_WAIT = float(os.environ.get("PROJECTS_MAX_WAIT", "3600"))
+NOTIFY = os.environ.get("PROJECTS_NO_NOTIFY") != "1"
+NETWORK = os.environ.get("PROJECTS_NO_NETWORK") != "1"
+
+HEADING = "## Inbox: not yet catalogued"
+INTRO = ("Written by `projects-watch` (btw-arch-dots, GloriousArch only). Each row is a folder that "
+         "appeared in or left `~/Documents/Projects` and isn't filed yet. To file a new one, write its row "
+         "in the right section above. For a gone one, delete its row above (or keep it and delete this one). "
+         "The next run drops filed rows from here, so nothing here needs editing by hand.")
+TABLE = ("| Folder | Event | When | README says | Stack (guess) | Remote | Git |\n"
+         "|---|---|---|---|---|---|---|")
+ROW = re.compile(r"^\| `([^`]+)` \| (new|gone) \|")
+
+# Extensions that say nothing about the stack: docs, data, media, lockfiles.
+NOT_STACK = set("""md markdown rst txt json jsonl lock gitignore gitattributes gitkeep png jpg jpeg gif
+webp svg ico pdf csv tsv xml yml yaml toml ini cfg conf env example log mp3 mp4 wav webm ogg flac ttf
+otf woff woff2 zip gz tar sum mod pyc license""".split())
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "dist", "build", "target", "__pycache__", "vendor"}
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def run(cmd, cwd=None, timeout=30):
+    """(returncode, stdout, stderr); never raises."""
+    try:
+        p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout.strip(), p.stderr.strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, "", str(e)
+
+
+def cell(text):
+    return " ".join(str(text).split()).replace("|", "\\|") or "—"
+
+
+def folders():
+    return sorted(e.name for e in PROJECTS.iterdir() if e.is_dir() and not e.name.startswith("."))
+
+
+# ── projects.md ──────────────────────────────────────────────────────────────
+
+def split(text):
+    """(before, inbox_lines, after). inbox_lines excludes the heading; empty when there is no Inbox."""
+    lines = text.split("\n")
+    try:
+        start = lines.index(HEADING)
+    except ValueError:
+        return text, [], ""
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    return "\n".join(lines[:start]), lines[start + 1:end], "\n".join(lines[end:])
+
+
+def catalogued(name, rest):
+    return f"**{name}**" in rest or f"folder `{name}`" in rest
+
+
+def render(before, rows, after):
+    """Rebuild the file; the Inbox goes just before the first section, and disappears when empty."""
+    body = before.rstrip("\n") + "\n\n" + after.lstrip("\n") if after else before.rstrip("\n") + "\n"
+    if not rows:
+        return body
+    inbox = f"{HEADING}\n\n{INTRO}\n\n{TABLE}\n" + "\n".join(rows) + "\n\n"
+    m = re.search(r"^## ", body, re.M)
+    if not m:
+        return body.rstrip("\n") + "\n\n" + inbox.rstrip("\n") + "\n"
+    return body[:m.start()] + inbox + body[m.start():]
+
+
+# ── waiting for a clone to finish ────────────────────────────────────────────
+
+def git_busy(path):
+    """True while a git process works inside path, or is cloning into it."""
+    _, out, _ = run(["pgrep", "-x", "git.*"])  # -x: process names only, never our own command line
+    for pid in out.split():
+        try:
+            cwd = os.readlink(f"/proc/{pid}/cwd")
+            cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        except OSError:
+            continue
+        if cwd == str(path) or cwd.startswith(f"{path}/") or ("clone" in cmd and path.name in cmd):
+            return True
+    return False
+
+
+def fingerprint(path):
+    parts = []
+    for p in [path, path / ".git", path / ".git/index", path / ".git/HEAD", path / ".git/packed-refs"]:
+        try:
+            st = p.stat()
+            parts.append((p.name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            parts.append((p.name, None, None))
+    try:
+        for e in os.scandir(path):
+            st = e.stat(follow_symlinks=False)
+            parts.append((e.name, st.st_mtime_ns, st.st_size))
+    except OSError:
+        pass
+    return sorted(parts, key=str)
+
+
+def settle(path):
+    """Wait until path has been still for SETTLE seconds. False if it vanished meanwhile."""
+    start, prev = time.monotonic(), None
+    while True:
+        if not path.is_dir():
+            return False
+        fp, busy = fingerprint(path), git_busy(path)
+        if fp == prev and not busy:
+            return True
+        if time.monotonic() - start > MAX_WAIT:
+            log(f"{path.name}: still changing after {MAX_WAIT:.0f} s; cataloguing it as it is")
+            return True
+        prev = fp
+        time.sleep(max(SETTLE, 1 if busy else 0))
+
+
+# ── facts ─────────────────────────────────────────────────────────────────────
+
+def readme_line(path):
+    for name in ("README.md", "readme.md", "README", "README.rst", "README.txt"):
+        f = path / name
+        if f.is_file():
+            break
+    else:
+        return "no README"
+    heading = None
+    in_code = False
+    for raw in f.read_text(errors="replace").splitlines()[:80]:
+        line = raw.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code or not line or line.startswith(("<", "![", "[![", "---", "|", "<!--")):
+            continue
+        if line.startswith("#"):
+            heading = heading or line.lstrip("#").strip()
+            continue
+        line = line.lstrip("> ").strip()
+        return line[:157] + "…" if len(line) > 160 else line
+    return heading or "README has no prose"
+
+
+def stack(path, is_git):
+    if is_git:
+        _, out, _ = run(["git", "-C", str(path), "ls-files"], timeout=60)
+        names = out.splitlines()
+    else:
+        names = []
+        for root, dirs, files in os.walk(path):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+            names += files
+            if len(names) > 5000:
+                break
+    exts = Counter(n.rsplit(".", 1)[1].lower() for n in names if "." in n.rsplit("/", 1)[-1].lstrip("."))
+    top = [(e, c) for e, c in exts.most_common() if e not in NOT_STACK][:3]
+    return ", ".join(f"{e} {c}" for e, c in top) or "no source files"
+
+
+def visibility(owner, repo):
+    if not NETWORK:
+        return "visibility not checked"
+    rc, out, err = run(["gh", "repo", "view", f"{owner}/{repo}", "--json", "visibility", "-q", ".visibility"],
+                       timeout=20)
+    if rc == 0 and out:
+        return out.lower()
+    if "Could not resolve" in err:
+        return "⚠ not found on GitHub"
+    return "visibility unknown (gh failed)"
+
+
+def remotes(path):
+    _, out, _ = run(["git", "-C", str(path), "remote", "-v"])
+    seen = {}
+    for line in out.splitlines():
+        name, url, kind = (line.split() + ["", "", ""])[:3]
+        if kind == "(push)" and name not in seen:
+            seen[name] = re.sub(r"(https?://)[^/@]+@", r"\1", url)
+    if not seen:
+        return "⚠ no remote"
+    out = []
+    for name in sorted(seen, key=lambda n: (n != "origin", n)):
+        url = seen[name]
+        gh = re.search(r"github\.com[:/]([^/]+)/([^/]+?)(?:\.git)?/?$", url)
+        forge = re.search(r"(?:msi-server[^/]*|git\.tyler-void\.dev)(?::\d+)?[:/](.+?)(?:\.git)?/?$", url)
+        if gh:
+            desc = f"GitHub `{gh[1]}/{gh[2]}` ({visibility(gh[1], gh[2])})"
+        elif forge:
+            desc = f"Forge `{forge[1]}`"
+        else:
+            desc = f"`{url}`"
+        out.append(f"{name}: {desc}")
+    return "; ".join(out)
+
+
+def git_facts(path):
+    g = ["git", "-C", str(path)]
+    commits = run(g + ["rev-list", "--all", "--count"])[1] or "0"
+    dirty = len(run(g + ["status", "--porcelain"])[1].splitlines())
+    unpushed = len(run(g + ["log", "--branches", "--not", "--remotes", "--oneline"])[1].splitlines())
+    return f"{commits} commits, {dirty} uncommitted, {unpushed} on no remote"
+
+
+def size(path):
+    rc, out, _ = run(["du", "-sh", str(path)], timeout=180)
+    return out.split()[0] if rc == 0 and out else "size unknown"
+
+
+def new_row(name, today):
+    path = PROJECTS / name
+    is_git = (path / ".git").exists()
+    git = f"{git_facts(path)}; {size(path)}" if is_git else f"⚠ not a git repo; {size(path)}"
+    remote = remotes(path) if is_git else "—"
+    return (f"| `{name}` | new | {today} | {cell(readme_line(path))} | {cell(stack(path, is_git))} "
+            f"| {cell(remote)} | {cell(git)} |")
+
+
+def gone_row(name, today):
+    return (f"| `{name}` | gone | {today} | Left the disk. If it was renamed or moved, file the new name; "
+            f"if it's gone for good, delete its row above | — | — | — |")
+
+
+# ── one pass ─────────────────────────────────────────────────────────────────
+
+def notify(title, body):
+    if NOTIFY:
+        run(["notify-send", "-a", "projects-watch", title, body], timeout=10)
+
+
+def one_pass(dry_run):
+    """Returns the names it added (new or gone); an empty list means nothing changed."""
+    today = datetime.date.today().isoformat()
+    text = CATALOGUE.read_text()
+    before, inbox, after = split(text)
+    rest = before + "\n" + after
+    rows = [l for l in inbox if ROW.match(l)]
+    present = folders()
+
+    seen_file = STATE_DIR / "seen"
+    previous = set(seen_file.read_text().split("\n")) - {""} if seen_file.exists() else set(present)
+
+    kept, listed = [], set()
+    for r in rows:
+        name, event = ROW.match(r).groups()
+        if event == "new" and (name not in present or catalogued(name, rest)):
+            log(f"{name}: dropped from the Inbox ({'filed' if name in present else 'left the disk'})")
+            continue
+        if event == "gone" and (name in present or not catalogued(name, rest)):
+            log(f"{name}: gone row dropped ({'back on disk' if name in present else 'its row above was deleted'})")
+            continue
+        kept.append(r)
+        listed.add(name)
+
+    added = []
+    for name in present:
+        if name in listed or catalogued(name, rest):
+            continue
+        log(f"{name}: new folder; waiting for it to settle")
+        if not settle(PROJECTS / name):
+            log(f"{name}: vanished before it settled")
+            continue
+        kept.append(new_row(name, today))
+        added.append(name)
+        log(f"{name}: added to the Inbox")
+    for name in sorted(previous - set(present)):
+        if name not in listed and catalogued(name, rest):
+            kept.append(gone_row(name, today))
+            added.append(name)
+            log(f"{name}: catalogued but gone from disk")
+
+    new_text = render(before, kept, after)
+    if dry_run:
+        sys.stdout.writelines(difflib.unified_diff(text.splitlines(True), new_text.splitlines(True),
+                                                   str(CATALOGUE), str(CATALOGUE) + " (would be)"))
+        return []
+    if new_text != text:
+        fd, tmp = tempfile.mkstemp(dir=CATALOGUE.parent, prefix=".projects-watch-")
+        with os.fdopen(fd, "w") as f:
+            f.write(new_text)
+        os.chmod(tmp, CATALOGUE.stat().st_mode & 0o777)
+        os.replace(tmp, CATALOGUE)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    seen_file.write_text("\n".join(folders()) + "\n")
+    if added:
+        notify("Projects: Inbox updated",
+               f"{', '.join(added)}: listed in the Inbox of projects.md. Ask Claude to file it.")
+    return added
+
+
+def main():
+    dry_run = "--dry-run" in sys.argv[1:]
+    if not CATALOGUE.is_file() or not PROJECTS.is_dir():
+        log(f"missing {CATALOGUE} or {PROJECTS}; nothing to do")
+        return 1
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(STATE_DIR / "lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # a second trigger waits, then re-diffs, so nothing is lost
+        for _ in range(5):  # folders that appeared while we were busy get the next pass
+            if not one_pass(dry_run) or dry_run:
+                break
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

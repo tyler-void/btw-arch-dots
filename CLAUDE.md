@@ -47,6 +47,7 @@ cannot happen.
 ./scripts/gen-keybindings.sh [--check]    # docs/keybindings.md is GENERATED
 ./scripts/gen-theme.py [--check]          # rofi / swaync / Quickshell themes are GENERATED
 ./scripts/test-clipctl.py [-v]            # clipboard helper tests (throwaway state only)
+./scripts/test-projects-watch.py [-v]     # projects-watch tests (throwaway sandbox, no network)
 ./scripts/hooks/install.sh                # pre-commit: drift + stale docs + stale theme + shell syntax
 ```
 
@@ -206,6 +207,24 @@ It reads UPower (`percentage` is 0–1) and warns once per discharge: a sticky n
 then a critical one at 5 % that replaces it (swaync's `critical-alert` script sounds it). It closes
 the warning when AC returns. `qs -c enhalation ipc call battery preview 1|2|0` shows a sample or
 closes it, and `battery state` prints the watcher's state.
+
+### projects-watch (GloriousArch only)
+
+`projects-watch.path` (`PathChanged=%h/Documents/Projects`, not recursive) starts `projects-watch.service`. That service runs
+`~/.local/bin/projects-watch`, and also runs it once at login to catch up.
+
+What a run does:
+- It lists folders that appeared in or left `~/Documents/Projects` in the "Inbox: not yet catalogued" section of the
+  logbook's `projects.md`.
+- It waits for a clone to settle before reading the folder: 10 s with no change and no git process in it.
+- It **never commits**. Filing rows is a job for a Claude session.
+
+What it keeps and why:
+- `seen` and `lock` live in `~/.local/state/projects-watch/`.
+- The three `dots.conf` entries carry `@GloriousArch` on purpose: a second machine would edit its own logbook checkout,
+  and the two would conflict.
+- Run `--dry-run` to see the diff a run would write. The tests (`scripts/test-projects-watch.py`) never touch the real
+  logbook, and neither should you.
 
 ### Theming: generated for the desktop surfaces, hand-kept everywhere else
 

@@ -1,0 +1,12 @@
+# Starts projects-watch.service whenever an entry appears in or leaves ~/Documents/Projects
+# (git clone, mkdir, mv, rm). Not recursive: work inside a project doesn't trigger it.
+# GloriousArch only (dots.conf), so two machines never edit their own logbook checkouts.
+[Unit]
+Description=Watch ~/Documents/Projects for new or removed project folders
+
+[Path]
+PathChanged=%h/Documents/Projects
+Unit=projects-watch.service
+
+[Install]
+WantedBy=default.target
