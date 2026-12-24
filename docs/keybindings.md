@@ -29,8 +29,8 @@ Launching things and running scripts — the `[command]` section.
 | Vol − | volume down | `bash ~/.config/swaync/actions.sh vol-down` |
 | Mute | mute | `bash ~/.config/swaync/actions.sh vol-mute` |
 | Mic mute | mic mute | `bash ~/.config/swaync/actions.sh mic-mute` |
-| Bright + | light up | `brightnessctl set +1%` *(repeats)* |
-| Bright − | light down | `brightnessctl set 1%-` *(repeats)* |
+| Bright + | light up | `bash ~/.config/swaync/actions.sh bright-up` *(repeats)* |
+| Bright − | light down | `bash ~/.config/swaync/actions.sh bright-down` *(repeats)* |
 | Super + N | swaync | `swaync-client -t -sw` |
 | Super + V | clipboard | `bash ~/.config/swaync/actions.sh clip` |
 | Super + Shift + V | clipboard del | `bash ~/.config/swaync/actions.sh clip-del` |

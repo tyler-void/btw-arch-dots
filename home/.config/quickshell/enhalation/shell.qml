@@ -71,5 +71,7 @@ ShellRoot {
 
     BatteryWatch {}
 
+    Osd {}                                             // volume / mic / brightness keys
+
     BatteryCard {}                                     // inside swaync's panel; idle unless the slot exists
 }

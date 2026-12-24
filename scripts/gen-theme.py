@@ -77,6 +77,11 @@ GLYPHS = {
     "text": 0xF036,
     "pin": 0xF08D,
     "undo": 0xF0E2,
+    # on-screen display (Osd.qml)
+    "volume-off": 0xF026,
+    "mic": 0xF130,
+    "mic-off": 0xF131,
+    "brightness": 0xF185,
 }
 
 PLACEHOLDER = re.compile(r"\{\{([^{}]*)\}\}")

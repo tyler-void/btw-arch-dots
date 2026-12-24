@@ -94,6 +94,10 @@ Singleton {
 
     // glyphs
     readonly property string gVolume: ""
+    readonly property string gVolumeOff: ""
+    readonly property string gMic: ""
+    readonly property string gMicOff: ""
+    readonly property string gBrightness: ""
     readonly property string gStop: ""
     readonly property string gDelete: ""
     readonly property string gPlay: ""

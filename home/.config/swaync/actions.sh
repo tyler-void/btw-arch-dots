@@ -3,7 +3,7 @@
 # The "heavy" swaync actions (screenshot / screen recording), kept out of
 # config.json.
 #
-# Usage: actions.sh <snip|shot|capture-open <area|screen|window> <photo|video>|shot-crop x y w h [cursor]|rec|rec-area|rec-start [geometry]|rec-stop|rec-discard|rec-active|cal|clip [open]|clip-del|vol-up|vol-down|vol-mute|mic-mute>
+# Usage: actions.sh <snip|shot|capture-open <area|screen|window> <photo|video>|shot-crop x y w h [cursor]|rec|rec-area|rec-start [geometry]|rec-stop|rec-discard|rec-active|cal|clip [open]|clip-del|vol-up|vol-down|vol-mute|mic-mute|bright-up|bright-down>
 #
 # WHY A SEPARATE FILE:
 #   1. Nobody can debug a multi-command pipeline stuffed into a JSON string:
@@ -47,13 +47,34 @@ vol_step() {                       # $1 = integer delta, e.g. 5 or -5
   [[ $n -gt 100 ]] && n=100
   [[ $n -lt 0   ]] && n=0
   pactl set-sink-volume @DEFAULT_SINK@ "${n}%"
+  osd volume "$n" "$(muted sink @DEFAULT_SINK@)"
+}
+
+# The on-screen display (quickshell/enhalation/Osd.qml): show the value just set. Backgrounded
+# and silent, so a key never waits on IPC (~35 ms warm) and a missing Quickshell changes nothing.
+osd() { ( timeout 2 qs -c enhalation ipc call -- osd flash "$@" >/dev/null 2>&1 & ) ; }
+muted() {                          # $1 = sink|source, $2 = name -> true|false
+  [[ $(pactl get-"$1"-mute "$2" 2>/dev/null) == *yes* ]] && echo true || echo false
+}
+mic_cur() {
+  pactl get-source-volume @DEFAULT_SOURCE@ 2>/dev/null | grep -o '[0-9]\+%' | head -1 | tr -d '%'
+}
+# brightnessctl -m prints "device,class,current,percent%,max".
+bright() {                         # $1 = brightnessctl set argument, e.g. +1% or 1%-
+  local p
+  p=$(brightnessctl -m set "$1" 2>/dev/null | cut -d, -f4 | tr -d '%')
+  [[ $p =~ ^[0-9]+$ ]] && osd brightness "$p" false
 }
 
 case "${1:-}" in
   vol-up)   vol_step  "$VOL_STEP"       ; exit 0 ;;
   vol-down) vol_step "-$VOL_STEP"       ; exit 0 ;;
-  vol-mute) pactl set-sink-mute   @DEFAULT_SINK@   toggle >/dev/null; exit 0 ;;
-  mic-mute) pactl set-source-mute @DEFAULT_SOURCE@ toggle >/dev/null; exit 0 ;;
+  vol-mute) pactl set-sink-mute   @DEFAULT_SINK@   toggle >/dev/null
+            osd volume "$(vol_cur)" "$(muted sink @DEFAULT_SINK@)"; exit 0 ;;
+  mic-mute) pactl set-source-mute @DEFAULT_SOURCE@ toggle >/dev/null
+            osd mic "$(mic_cur)" "$(muted source @DEFAULT_SOURCE@)"; exit 0 ;;
+  bright-up)   bright +1% ; exit 0 ;;
+  bright-down) bright 1%- ; exit 0 ;;
   # swaync's Record toggle asks this every time the control centre opens (its update-command,
   # docs/capture-ui.md §6), so it stays out of the log too. rec.json is written by rec_state.
   rec-active)
@@ -513,7 +534,7 @@ $cal_out"
       ;;
 
   *)
-      echo "usage: actions.sh <snip|shot|capture-open <area|screen|window> <photo|video>|shot-crop x y w h [cursor]|rec|rec-area|rec-start [geometry]|rec-stop|rec-discard|rec-active|cal|clip [open]|clip-del|vol-up|vol-down|vol-mute|mic-mute>"
+      echo "usage: actions.sh <snip|shot|capture-open <area|screen|window> <photo|video>|shot-crop x y w h [cursor]|rec|rec-area|rec-start [geometry]|rec-stop|rec-discard|rec-active|cal|clip [open]|clip-del|vol-up|vol-down|vol-mute|mic-mute|bright-up|bright-down>"
       exit 2
       ;;
 esac

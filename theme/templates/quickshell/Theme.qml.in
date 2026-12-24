@@ -93,6 +93,10 @@ Singleton {
 
     // glyphs
     readonly property string gVolume: "{{glyph.volume}}"
+    readonly property string gVolumeOff: "{{glyph.volume-off}}"
+    readonly property string gMic: "{{glyph.mic}}"
+    readonly property string gMicOff: "{{glyph.mic-off}}"
+    readonly property string gBrightness: "{{glyph.brightness}}"
     readonly property string gStop: "{{glyph.stop}}"
     readonly property string gDelete: "{{glyph.delete}}"
     readonly property string gPlay: "{{glyph.play}}"
