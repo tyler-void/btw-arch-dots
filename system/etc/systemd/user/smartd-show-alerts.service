@@ -1,0 +1,12 @@
+# /etc/systemd/user/smartd-show-alerts.service
+# default.target, because graphical-session.target never starts in this Wayfire session.
+[Unit]
+Description=Show saved SMART drive alerts until they are seen
+
+[Service]
+ExecStart=/usr/local/bin/smartd-show-alerts
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

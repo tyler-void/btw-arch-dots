@@ -1,0 +1,13 @@
+# ~/.config/systemd/user/music-backup.service
+# Logs: journalctl --user -u music-backup
+[Unit]
+Description=Copy MUSIC to msi-server (never deletes there)
+ConditionPathIsMountPoint=/mnt/music
+
+[Service]
+Type=oneshot
+# Skips the run, without failing, if the server doesn't answer within about 5 minutes.
+ExecCondition=/usr/bin/sh -c 'for i in 1 2 3 4 5; do ssh -o BatchMode=yes -o ConnectTimeout=10 msi-server true && exit 0; sleep 50; done; exit 1'
+ExecStart=%h/.local/bin/music-backup
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,4 @@
+# /etc/conf.d/smartd
+# -s  remember counters and sent alerts across restarts
+# -A  write every counter to a CSV at startup and every 30 minutes
+SMARTD_ARGS="-s /var/lib/smartmontools/smartd. -A /var/lib/smartmontools/attrlog."

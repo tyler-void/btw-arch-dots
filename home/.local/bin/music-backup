@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Copy MUSIC to msi-server. Adds and updates files, never deletes any there.
+# Usage: music-backup [extra rsync flags, e.g. --dry-run]
+set -euo pipefail
+uuid=4E40B2F940B2E73D
+if [ "$(findmnt -no UUID --mountpoint /mnt/music || true)" != "$uuid" ]; then
+  echo "MUSIC isn't mounted at /mnt/music, so nothing was backed up." >&2
+  exit 1
+fi
+exec rsync -rltv --timeout=120 -e 'ssh -o BatchMode=yes -o ConnectTimeout=10' \
+  --exclude='/System Volume Information/' --exclude='/$RECYCLE.BIN/' "$@" \
+  /mnt/music/ msi-server:music/

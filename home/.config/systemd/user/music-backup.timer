@@ -1,0 +1,11 @@
+# ~/.config/systemd/user/music-backup.timer
+[Unit]
+Description=Daily MUSIC backup
+
+[Timer]
+OnCalendar=daily
+# Catch up after login if the laptop was off at midnight.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
